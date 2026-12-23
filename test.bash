@@ -1,35 +1,51 @@
-#!/bin/bash -xv
+#!/bin/bash
 # SPDX-FileCopyrightText: 2026 Sora Makino
 # SPDX-License-Identifier: BSD-3-Clause
 
-ng () {
-    echo "${1}行目が違うよ"
-    res=1
+set -eu
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+check() {
+    local input=$1 expected=$2 status=$3 actual=0
+    shift 3
+
+    printf '%s' "$input" | ./weekday "$@" > "$tmp/out" 2> "$tmp/err" || actual=$?
+
+    if [ "$actual" -ne "$status" ]; then
+        echo "終了ステータスが違います: $input ($actual)" >&2
+        exit 1
+    fi
+
+    diff -u <(printf '%s' "$expected") "$tmp/out"
+
+    if [ "$status" -eq 0 ]; then
+        [ ! -s "$tmp/err" ] || { cat "$tmp/err" >&2; exit 1; }
+    else
+        [ -s "$tmp/err" ] || { echo "標準エラー出力なし: $input" >&2; exit 1; }
+    fi
 }
 
-res=0
-
 ### NORMAL INPUT ###
-# 1.5秒間動かして Ctrl+C（SIGINT）で停止し、出力されるか確認
-out=$(timeout --preserve-status -s INT 1.5 ./clock)
-status=$?
-[ "${status}" = 0 ] || [ "${status}" = 130 ] || ng "$LINENO"
 
-lines=$(echo "${out}" | wc -l)
-[ "${lines}" -ge 1 ] || ng "$LINENO"
+check '2006 10 13' $'金曜日\n' 0
 
-echo "${out}" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$'
-[ "$?" = 0 ] || ng "$LINENO"
+check $'2000 1 1\n2024 2 29\n2026 12 23\n' \
+      $'土曜日\n木曜日\n水曜日\n' 0
+
+check '2000 2 29' $'火曜日\n' 0
+
+check '' '' 0
 
 ### STRANGE INPUT ###
-# 余計な引数を渡したときにエラー終了するか確認
-out=$(./clock 123 2>/dev/null)
-[ "$?" = 1 ]      || ng "$LINENO"
-[ "${out}" = "" ] || ng "$LINENO"
 
-out=$(./clock abc 2>/dev/null)
-[ "$?" = 1 ]      || ng "$LINENO"
-[ "${out}" = "" ] || ng "$LINENO"
+for bad in '1900 2 29' '2025 2 29' '2024 4 31' \
+           '2024 13 1' '2024 1 0' '0 1 1' \
+           '10000 1 1' 'abc' '2024 1' \
+           '2024 1 1 1' $'\n'; do
+    check "$bad" '' 1
+done
 
-[ "${res}" = 0 ] && echo OK
-exit $res
+check '' '' 1 abc
+
+echo OK
