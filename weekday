@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+# SPDX-FileCopyrightText: 2026 Sora Makino
+# SPDX-License-Identifier: BSD-3-Clause
+
+import sys
+
+weekdays = [
+    "土曜日", "日曜日", "月曜日", "火曜日",
+    "水曜日", "木曜日", "金曜日"
+]
+
+if len(sys.argv) > 1:
+    print("error: no arguments allowed", file=sys.stderr)
+    sys.exit(1)
+
+for line in sys.stdin:
+    try:
+        year, month, day = map(int, line.split())
+
+        if year < 1 or year > 9999:
+            raise ValueError
+
+        if month < 1 or month > 12:
+            raise ValueError
+
+        # 各月の日数
+        days = [31, 28, 31, 30, 31, 30,
+                31, 31, 30, 31, 30, 31]
+
+        # うるう年の判定
+        if year % 400 == 0 or (
+            year % 4 == 0 and year % 100 != 0
+        ):
+            days[1] = 29
+
+        if day < 1 or day > days[month - 1]:
+            raise ValueError
+
+        # 1月と2月を前年の13月と14月に変換
+        if month <= 2:
+            month += 12
+            year -= 1
+
+        k = year % 100
+        j = year // 100
+
+        # ツェラーの公式
+        h = (day + (13 * (month + 1)) // 5
+             + k + k // 4 + j // 4 + 5 * j) % 7
+
+        print(weekdays[h])
+
+    except ValueError:
+        print("error: invalid date", file=sys.stderr)
+        sys.exit(1)
